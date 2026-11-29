@@ -93,7 +93,9 @@ function parseGame(html, url) {
  */
 export async function refreshClubGames(seasonStart, seasonEnd) {
   const cache = load('clubgames', {});
-  const urls = (await listGameUrls()).filter((u) => {
+  const all = await listGameUrls();
+  if (!all.length) throw new Error('מפת האתר של מכבי ריקה – שומרים את הנתונים הקודמים');
+  const urls = all.filter((u) => {
     const d = slugDate(u);
     return d && d >= seasonStart && d <= seasonEnd;
   });

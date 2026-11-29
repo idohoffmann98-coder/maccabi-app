@@ -57,6 +57,7 @@ export function boxByCode(season) {
 export async function refreshEuroleague() {
   const season = seasonCode();
   const games = (await el.fetchTeamGames(season, TEAM)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!games.length && state().season === season && state().games.length) throw new Error('ה-API של היורוליג החזיר לוח משחקים ריק – שומרים את הנתונים הקודמים');
   const { players: roster, coach } = await el.fetchRoster(season, TEAM);
   await ensureBoxscores(season, games);
   // הטבלה לפי המחזור האחרון של העונה הסדירה (בפלייאוף הטבלה כבר סופית)
@@ -83,6 +84,8 @@ export async function refreshIsrael() {
     return;
   }
   const team = await il.fetchTeam(teamId, year);
+  // הגנה: דף ריק/שבור מאתר המנהלת לא מוחק את הנתונים הקיימים
+  if (!team.games.length && prev.year === year && prev.games?.length) throw new Error('אתר המנהלת החזיר לוח משחקים ריק – שומרים את הנתונים הקודמים');
   let table = prev.table;
   try {
     table = await il.fetchTable(year);

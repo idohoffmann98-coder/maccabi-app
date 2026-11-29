@@ -9,6 +9,7 @@ import { load, save } from './store.js';
 import * as el from './euroleague.js';
 import { buildPreview, findGame, fullRefresh, ilState, nextGame, previews, state, refreshClub, refreshIsrael, updateLineup } from './data.js';
 import { sendPush } from './push.js';
+import { fetchLive, findLiveId } from './live-il.js';
 
 const MIN = 60 * 1000;
 const TEAM = config.teamCode;
@@ -23,6 +24,9 @@ let lastFull = 0;
 let lastPoll = 0;
 let liveQuarter = 0;
 let lastLineup = 0;
+let lastLiveLookup = 0;
+let lastFinishCheck = 0;
+const liveIds = () => load('liveIds', {});
 const startersFound = new Set();
 let busy = false;
 
@@ -31,6 +35,20 @@ const secsLeft = (t) => {
   const [m, s] = String(t).split(':').map(Number);
   return m * 60 + (s || 0);
 };
+
+// סיום מותח (משותף ליורוליג ולליגת העל): רבע 4 עם 5 דקות או פחות, או הארכה, והפרש קטן מ-10. פעם אחת למשחק.
+async function checkClutch(g, { quarter, secondsLeft, clock, us, them }) {
+  const clutch = quarter >= 5 || (quarter === 4 && secondsLeft !== null && secondsLeft <= 300);
+  if (!clutch || Math.abs(us - them) >= 10 || notified()[g.id]?.close) return;
+  const opp = g.isHome ? g.away : g.home;
+  await sendPush('close', {
+    title: '😱 סיום מותח!',
+    body: `${quarter >= 5 ? 'הארכה' : `${clock} לסיום`} – מכבי ${us}, ${opp.nameHe} ${them}. כדאי להדליק את הטלוויזיה!`,
+    url: `/#/game/${g.id}`,
+    tag: `close-${g.id}`,
+  });
+  mark(g.id, 'close');
+}
 
 async function tick() {
   if (busy) return;
@@ -61,6 +79,19 @@ async function tick() {
       if (await updateLineup(g)) startersFound.add(g.id);
     }
 
+    if (g.id.startsWith('il') && !g.timeTBD && g.url && !liveIds()[g.id] && now >= tip - 30 * MIN && now <= tip + 180 * MIN && now - lastLiveLookup >= 5 * MIN) {
+      lastLiveLookup = now;
+      try {
+        const id = await findLiveId(g.url);
+        if (id) {
+          save('liveIds', { ...liveIds(), [g.id]: id });
+          console.log(`[scheduler] ${g.id}: נמצא מזהה לתוצאה חיה (${id})`);
+        }
+      } catch (e) {
+        console.warn('[scheduler] חיפוש מזהה חי נכשל', e.message);
+      }
+    }
+
     if (g.timeTBD || now < tip - 2 * MIN) return;
 
     // פוש על תחילת משחק
@@ -77,17 +108,52 @@ async function tick() {
 
     const elapsed = now - tip;
 
-    // ---- משחק שאינו יורוליג (ליגת העל, גביעים, הכנה): אין מקור תוצאה חיה,
-    //      בודקים אם הסתיים מ-2 שעות אחרי הפתיחה ----
+    // ---- משחק שאינו יורוליג ----
     if (g.comp !== 'euroleague') {
-      if (elapsed < 120 * MIN || now - lastPoll < 10 * MIN) return;
-      lastPoll = now;
+      // ליגת העל עם תוצאה חיה: אותה בדיקה כמו ביורוליג (כל 4 דק', ומהרבע הרביעי כל 30 שנ')
+      const liveId = liveIds()[g.id];
+      let finishedLive = false;
+      if (liveId) {
+        const late = elapsed > 75 * MIN || liveQuarter >= 4;
+        if (now - lastPoll < (late ? 30 * 1000 : 4 * MIN)) return;
+        lastPoll = now;
+        let cur = null;
+        try {
+          cur = await fetchLive(liveId);
+        } catch (e) {
+          console.warn('[scheduler] תוצאה חיה נכשלה', e.message);
+        }
+        if (cur && !cur.finished) {
+          liveQuarter = cur.quarter;
+          if (cur.started) {
+            await checkClutch(g, {
+              quarter: cur.quarter,
+              secondsLeft: cur.secondsLeft,
+              clock: cur.clock,
+              us: g.isHome ? cur.homeScore : cur.awayScore,
+              them: g.isHome ? cur.awayScore : cur.homeScore,
+            });
+          }
+          return;
+        }
+        finishedLive = !!cur?.finished;
+      }
+      // בלי תוצאה חיה (גביע, הכנה, או שלא נמצא מזהה): בודקים אם התוצאה פורסמה מ-2 שעות אחרי הפתיחה.
+      // אם המערכת החיה כבר סימנה סיום – בודקים מיד, ואחר כך כל 5 דקות.
+      if (finishedLive) {
+        if (now - lastFinishCheck < 5 * MIN) return;
+        lastFinishCheck = now;
+      } else {
+        if (elapsed < 120 * MIN || now - lastPoll < 10 * MIN) return;
+        lastPoll = now;
+      }
       await (g.id.startsWith('il') ? refreshIsrael() : refreshClub());
       const updated = findGame(g.id);
       if (updated?.status === 'result') {
         console.log(`[scheduler] משחק ${g.id} הסתיים – מעדכן נתונים`);
         await fullRefresh('אחרי משחק');
         lastFull = now;
+        liveQuarter = 0;
         const nxt = nextGame();
         if (nxt) await buildPreview(nxt);
       }
@@ -112,22 +178,15 @@ async function tick() {
       return;
     }
 
-    // סיום מותח: רבע 4 (או הארכה), 5 דקות אחרונות, הפרש קטן מ-10
-    const left = secsLeft(cur.remainingTime);
-    const diff = Math.abs(cur.home.score - cur.away.score);
-    const q = liveQuarter;
-    const clutch = q >= 5 || (q === 4 && left !== null && left <= 300);
-    if (clutch && diff < 10 && !notified()[g.id]?.close && el.isLive(cur)) {
-      const us = cur.home.code === TEAM ? cur.home.score : cur.away.score;
-      const them = cur.home.code === TEAM ? cur.away.score : cur.home.score;
-      const opp = g.isHome ? g.away : g.home;
-      await sendPush('close', {
-        title: '😱 סיום מותח!',
-        body: `${q >= 5 ? 'הארכה' : `${cur.remainingTime} לסיום`} – מכבי ${us}, ${opp.nameHe} ${them}. כדאי להדליק את הטלוויזיה!`,
-        url: `/#/game/${g.id}`,
-        tag: `close-${g.id}`,
+    // סיום מותח
+    if (el.isLive(cur)) {
+      await checkClutch(g, {
+        quarter: liveQuarter,
+        secondsLeft: secsLeft(cur.remainingTime),
+        clock: cur.remainingTime,
+        us: cur.home.code === TEAM ? cur.home.score : cur.away.score,
+        them: cur.home.code === TEAM ? cur.away.score : cur.home.score,
       });
-      mark(g.id, 'close');
     }
 
     // ביטחון: אם המשחק "נתקע" יותר מ-4 שעות, עדכון מלא כל חצי שעה
