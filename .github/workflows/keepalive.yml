@@ -1,0 +1,23 @@
+# שומר על השרת החינמי ב-Render ער: פונה לאתר כל 10 דקות (גיבוי לפינג העצמי שבשרת).
+# הערה: GitHub עלול לעכב הרצות מתוזמנות בכמה דקות, ומשבית אותן אחרי 60 יום בלי שינויים בריפו.
+name: keep-alive
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the app
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 60 https://maccabi-app.onrender.com/healthz; then exit 0; fi
+            sleep 20
+          done
+          echo "האתר לא ענה"; exit 1
