@@ -258,7 +258,7 @@ app.post('/api/admin/test-push', admin, async (req, res) => {
 app.get('/img/:w/:key', imageHandler('img'));
 app.get('/logo/:w/:key', imageHandler('logo'));
 
-app.get('/healthz', (req, res) => res.json({ ok: true, updatedAt: state().updatedAt, db: dbConnected() }));
+app.get('/healthz', (req, res) => res.json({ ok: true, updatedAt: state().updatedAt, db: dbConnected(), version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) }));
 
 const pub = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
 app.use(express.static(pub, { extensions: ['html'] }));
