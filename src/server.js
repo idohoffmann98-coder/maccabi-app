@@ -257,12 +257,21 @@ app.post('/api/admin/test-push', admin, async (req, res) => {
 });
 
 // יומן אירועים (ללא מידע רגיש): מה השרת עשה לאחרונה – לבדיקה אחרי משחקים
-app.get('/api/status', (req, res) => res.json({ version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), now: new Date().toISOString(), events: recentEvents() }));
+app.get('/api/status', (req, res) => res.json({ version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), now: new Date().toISOString(), monitors, events: recentEvents() }));
 
 app.get('/img/:w/:key', imageHandler('img'));
 app.get('/logo/:w/:key', imageHandler('logo'));
 
-app.get('/healthz', (req, res) => res.json({ ok: true, updatedAt: state().updatedAt, db: dbConnected(), version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) }));
+// מי בודק את האתר מבחוץ (UptimeRobot, GitHub וכו') – לפי ה-User-Agent, בזיכרון בלבד (מתאפס בהפעלה מחדש)
+const monitors = {};
+function noteMonitor(req) {
+  const ua = req.get('user-agent') || '';
+  const name = /UptimeRobot/i.test(ua) ? 'UptimeRobot' : /^curl\//i.test(ua) ? 'curl (GitHub / פינג עצמי)' : /node|undici/i.test(ua) ? 'פינג עצמי' : 'אחר';
+  const m = (monitors[name] ||= { count: 0, first: new Date().toISOString(), last: null });
+  m.count++;
+  m.last = new Date().toISOString();
+}
+app.get('/healthz', (req, res) => noteMonitor(req) || res.json({ ok: true, updatedAt: state().updatedAt, db: dbConnected(), version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) }));
 
 const pub = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
 app.use(express.static(pub, { extensions: ['html'] }));
