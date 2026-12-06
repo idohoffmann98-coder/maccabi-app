@@ -44,7 +44,8 @@ function computed() {
 function recordByComp() {
   const out = {};
   for (const g of allGames()) {
-    if (g.status !== 'result') continue;
+    // משחקי הכנה וידידות לא נספרים במאזן העונה (הם עדיין מופיעים בלוח המשחקים)
+    if (g.status !== 'result' || g.comp === 'other') continue;
     const us = g.isHome ? g.home.score : g.away.score;
     const them = g.isHome ? g.away.score : g.home.score;
     out[g.comp] ||= { compHe: g.compHe, won: 0, lost: 0 };
