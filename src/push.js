@@ -2,6 +2,7 @@
 import webpush from 'web-push';
 import { config } from './config.js';
 import { load, save } from './store.js';
+import { logEvent } from './events.js';
 
 // המפתחות נטענים בפעם הראשונה שצריך אותם (אחרי שהאחסון אותחל).
 // אפשר גם לקבוע אותם במשתני סביבה VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY.
@@ -62,6 +63,6 @@ export async function sendPush(kind, payload) {
       }),
   );
   if (dead.length) save('subscriptions', subs().filter((s) => !dead.includes(s.sub.endpoint)));
-  console.log(`[push] ${kind}: נשלח ל-${sent} מכשירים`);
+  logEvent('push', `${kind}: נשלח ל-${sent} מכשירים${dead.length ? `, ${dead.length} הרשמות לא בתוקף הוסרו` : ''}`, { kind, sent, title: payload.title });
   return sent;
 }

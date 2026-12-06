@@ -10,6 +10,7 @@ import { fetchInjuryNews } from './injuries.js';
 import { clubGames, refreshClubGames } from './clubsite.js';
 import { warmImages } from './images.js';
 import { refreshPlayoffs } from './playoffs.js';
+import { logEvent, logOnChange } from './events.js';
 import { hasHebrew, playerHe, registerHebrew, teamHe } from './hebrew.js';
 import { absences, hotPlayers, topPerformer } from './stats.js';
 
@@ -177,12 +178,15 @@ function syncHebrewNames() {
 }
 
 export async function fullRefresh(reason = 'manual') {
+  const t0 = Date.now();
   const year = await resolveSeason();
   const prevSeason = state().updatedAt ? state().season : null;
   setActiveSeasonYear(year);
   console.log(`[data] עדכון מלא (${reason}) – עונת ${year}-${String(year + 1).slice(2)}`);
   const results = await Promise.allSettled([refreshEuroleague(), refreshIsrael(), refreshClub(), refreshPlayoffs()]);
-  results.forEach((r, i) => r.status === 'rejected' && console.warn(`[data] ${['יורוליג', 'ליגת העל', 'אתר מכבי', 'פלייאוף'][i]} נכשל:`, r.reason?.message));
+  const failed = results.map((r, i) => (r.status === 'rejected' ? `${['יורוליג', 'ליגת העל', 'אתר מכבי', 'פלייאוף'][i]}: ${r.reason?.message}` : null)).filter(Boolean);
+  failed.forEach((f) => console.warn('[data] נכשל –', f));
+  logEvent('refresh', `עדכון מלא (${reason}) – ${Math.round((Date.now() - t0) / 1000)} שנ'${failed.length ? ` · נכשל: ${failed.join(' | ')}` : ''}`);
   if (prevSeason && prevSeason !== seasonCode(year)) {
     console.log(`[data] מעבר עונה: ${prevSeason} → ${seasonCode(year)}`);
     save('previews', {});
@@ -365,7 +369,7 @@ export async function buildPreview(game) {
   const season = s.season;
   const isEL = game.comp === 'euroleague';
   const opp = game.isHome ? game.away : game.home;
-  console.log(`[data] בונה תצוגה מקדימה למשחק ${game.id} מול ${opp.nameHe}`);
+  logEvent('preview', `${game.id}: בונה דף לפני המשחק מול ${opp.nameHe}`);
 
   // בדיקת פצועים לפני המשחק: עדכוני המועדון + סגל עדכני
   await refreshInjuries();
@@ -450,13 +454,17 @@ export async function updateLineup(game) {
   let box;
   try {
     box = await el.fetchBoxscore(state().season, game.raw.code, game.raw);
-  } catch {
+  } catch (e) {
+    logOnChange(`lineup:${game.id}`, `error:${e.message}`, 'lineup', `${game.id}: בדיקת הסגל נכשלה – ${e.message}`);
     return false;
   }
   const side = (s) => (s?.players || []).map((p) => ({ code: p.code, name: playerHe(p.name), dorsal: p.dorsal, starter: p.starter, headshot: p.headshot }));
   const home = side(box.home);
   const away = side(box.away);
-  if (!home.length && !away.length) return false;
+  if (!home.length && !away.length) {
+    logOnChange(`lineup:${game.id}`, 'empty', 'lineup', `${game.id}: נבדק – ה-API עוד לא פרסם סגל`);
+    return false;
+  }
   const ours = game.isHome ? home : away;
   const theirs = game.isHome ? away : home;
   const all = previews();
@@ -477,7 +485,7 @@ export async function updateLineup(game) {
   all[game.id] = pv;
   save('previews', all);
   if (prevCount !== ours.length + theirs.length || prevStarters !== ours.filter((p) => p.starter).length) {
-    console.log(`[data] סגל למשחק ${game.id}: ${ours.length} שחקני מכבי${pv.lineup.startersKnown ? ' (כולל חמישייה פותחת)' : ''}`);
+    logOnChange(`lineup:${game.id}`, `players:${ours.length}:${startersKnown}`, 'lineup', `${game.id}: נקלט סגל – ${ours.length} שחקני מכבי${startersKnown ? ', כולל חמישייה פותחת' : ', בלי חמישייה'}`);
   }
   return pv.lineup.startersKnown;
 }

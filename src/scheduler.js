@@ -10,6 +10,7 @@ import * as el from './euroleague.js';
 import { buildPreview, findGame, fullRefresh, ilState, nextGame, previews, state, refreshClub, refreshIsrael, updateLineup } from './data.js';
 import { sendPush } from './push.js';
 import { fetchLive, findLiveId } from './live-il.js';
+import { logEvent, logOnChange } from './events.js';
 
 const MIN = 60 * 1000;
 const TEAM = config.teamCode;
@@ -85,7 +86,9 @@ async function tick() {
         const id = await findLiveId(g.url);
         if (id) {
           save('liveIds', { ...liveIds(), [g.id]: id });
-          console.log(`[scheduler] ${g.id}: נמצא מזהה לתוצאה חיה (${id})`);
+          logEvent('live', `${g.id}: נמצא מזהה לתוצאה חיה (${id})`);
+        } else {
+          logOnChange(`liveid:${g.id}`, 'none', 'live', `${g.id}: עדיין אין קישור לתוצאה חיה בדף המשחק`);
         }
       } catch (e) {
         console.warn('[scheduler] חיפוש מזהה חי נכשל', e.message);
@@ -150,7 +153,7 @@ async function tick() {
       await (g.id.startsWith('il') ? refreshIsrael() : refreshClub());
       const updated = findGame(g.id);
       if (updated?.status === 'result') {
-        console.log(`[scheduler] משחק ${g.id} הסתיים – מעדכן נתונים`);
+        logEvent('game', `${g.id}: המשחק הסתיים – מעדכן נתונים`);
         await fullRefresh('אחרי משחק');
         lastFull = now;
         liveQuarter = 0;
@@ -169,7 +172,7 @@ async function tick() {
     liveQuarter = Number(cur.quarter) || 0;
 
     if (cur.status === 'result') {
-      console.log(`[scheduler] משחק ${g.id} הסתיים ${cur.home.score}-${cur.away.score} – מעדכן נתונים`);
+      logEvent('game', `${g.id}: המשחק הסתיים ${cur.home.score}-${cur.away.score} – מעדכן נתונים`);
       await fullRefresh('אחרי משחק');
       lastFull = now;
       liveQuarter = 0;
@@ -196,6 +199,7 @@ async function tick() {
     }
   } catch (e) {
     console.error('[scheduler] error', e.message);
+    logOnChange('tick-error', e.message, 'error', `שגיאה במתזמן: ${e.message}`);
   } finally {
     busy = false;
   }

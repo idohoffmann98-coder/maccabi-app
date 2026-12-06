@@ -36,26 +36,32 @@ export async function fetchBoxscore(season, code, game) {
   const side = (s, teamCode) => ({
     code: teamCode,
     coach: s?.coach?.name || '',
-    players: (s?.players || []).map((p) => ({
-      code: p.player.person.code,
-      name: p.player.person.name,
-      dorsal: p.player.dorsal,
-      headshot: p.player.images?.headshot || null,
-      min: Math.round((p.stats.timePlayed || 0) / 60),
-      sec: p.stats.timePlayed || 0,
-      pts: p.stats.points || 0,
-      reb: p.stats.totalRebounds || 0,
-      ast: p.stats.assistances || 0,
-      stl: p.stats.steals || 0,
-      blk: p.stats.blocksFavour || 0,
-      tov: p.stats.turnovers || 0,
-      pir: p.stats.valuation || 0,
-      fgm2: p.stats.fieldGoalsMade2 || 0, fga2: p.stats.fieldGoalsAttempted2 || 0,
-      fgm3: p.stats.fieldGoalsMade3 || 0, fga3: p.stats.fieldGoalsAttempted3 || 0,
-      ftm: p.stats.freeThrowsMade || 0, fta: p.stats.freeThrowsAttempted || 0,
-      pm: p.stats.plusMinus || 0,
-      starter: !!p.stats.startFive,
-    })),
+    // לפני המשחק ה-API עשוי להחזיר שחקן בלי סטטיסטיקה (stats: null) – לא מניחים שהשדות קיימים
+    players: (s?.players || [])
+      .filter((p) => p?.player?.person?.code)
+      .map((p) => {
+        const st = p.stats || {};
+        return {
+          code: p.player.person.code,
+          name: p.player.person.name,
+          dorsal: p.player.dorsal ?? st.dorsal ?? '',
+          headshot: p.player.images?.headshot || null,
+          min: Math.round((st.timePlayed || 0) / 60),
+          sec: st.timePlayed || 0,
+          pts: st.points || 0,
+          reb: st.totalRebounds || 0,
+          ast: st.assistances || 0,
+          stl: st.steals || 0,
+          blk: st.blocksFavour || 0,
+          tov: st.turnovers || 0,
+          pir: st.valuation || 0,
+          fgm2: st.fieldGoalsMade2 || 0, fga2: st.fieldGoalsAttempted2 || 0,
+          fgm3: st.fieldGoalsMade3 || 0, fga3: st.fieldGoalsAttempted3 || 0,
+          ftm: st.freeThrowsMade || 0, fta: st.freeThrowsAttempted || 0,
+          pm: st.plusMinus || 0,
+          starter: !!st.startFive,
+        };
+      }),
     total: s?.total || null,
   });
   return {

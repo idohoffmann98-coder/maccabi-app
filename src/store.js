@@ -9,7 +9,7 @@ import { config } from './config.js';
 fs.mkdirSync(config.dataDir, { recursive: true });
 
 // מפתחות שנשמרים גם במסד הנתונים
-const DURABLE = new Set(['subscriptions', 'injuries', 'vapid', 'notified']);
+const DURABLE = new Set(['subscriptions', 'injuries', 'vapid', 'notified', 'events']);
 
 const cache = new Map();
 let pool = null;

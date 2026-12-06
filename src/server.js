@@ -11,6 +11,7 @@ import { addSubscription, getPrefs, publicKey, removeSubscription, sendPush } fr
 import { startScheduler } from './scheduler.js';
 import { dbConnected, initStore } from './store.js';
 import { playoffsState } from './playoffs.js';
+import { recentEvents } from './events.js';
 import { imageHandler } from './images.js';
 import { adminGuard, cleanText, rateLimit, securityHeaders, validSubscription } from './security.js';
 import { hotPlayers, playerLogs, playersTable, teamAverages, teamSummary, topPerformer } from './stats.js';
@@ -254,6 +255,9 @@ app.post('/api/admin/test-push', admin, async (req, res) => {
   const n = await sendPush('test', { title: '💛💙 התראת ניסיון', body: 'ההתראות עובדות! נעדכן אותך בתחילת כל משחק ובסיומים מותחים.', url: '/' });
   res.json({ ok: true, sent: n });
 });
+
+// יומן אירועים (ללא מידע רגיש): מה השרת עשה לאחרונה – לבדיקה אחרי משחקים
+app.get('/api/status', (req, res) => res.json({ version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), now: new Date().toISOString(), events: recentEvents() }));
 
 app.get('/img/:w/:key', imageHandler('img'));
 app.get('/logo/:w/:key', imageHandler('logo'));
