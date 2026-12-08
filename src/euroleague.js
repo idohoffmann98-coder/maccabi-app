@@ -146,3 +146,21 @@ export async function fetchPhaseGames(season, phase) {
   const j = await getJSON(`${V2}/${c}/seasons/${season}/games?phaseTypeCode=${phase}&limit=100`);
   return (j.data || []).map((g) => ({ ...normalizeGame(g), group: g.group?.name || '' }));
 }
+
+// רשימת המחזורים בעונה (עם טווח התאריכים של כל מחזור)
+export async function fetchRounds(season) {
+  const j = await getJSON(`${V2}/${c}/seasons/${season}/rounds`);
+  return (j.data || []).map((r) => ({ round: r.round, phase: r.phaseTypeCode, start: r.minGameStartDate, end: r.maxGameStartDate }));
+}
+
+// הטבלה העדכנית של העונה הסדירה – לפי המחזור הנוכחי בכל הליגה (לא לפי המחזור של מכבי).
+// מחזור שעוד לא שוחק בו אף משחק מחזיר טבלה ריקה, ואז לוקחים את המחזור הקודם.
+export async function fetchCurrentStandings(season, now = new Date()) {
+  const iso = now.toISOString().slice(0, 19);
+  const rounds = (await fetchRounds(season)).filter((r) => r.phase === 'RS' && r.start <= iso).sort((a, b) => b.round - a.round);
+  for (const r of rounds.slice(0, 3)) {
+    const teams = await fetchStandings(season, r.round).catch(() => []);
+    if (teams.length) return { round: r.round, teams };
+  }
+  return null;
+}

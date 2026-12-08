@@ -61,17 +61,42 @@ export async function refreshEuroleague() {
   if (!games.length && state().season === season && state().games.length) throw new Error('ה-API של היורוליג החזיר לוח משחקים ריק – שומרים את הנתונים הקודמים');
   const { players: roster, coach } = await el.fetchRoster(season, TEAM);
   await ensureBoxscores(season, games);
-  // הטבלה לפי המחזור האחרון של העונה הסדירה (בפלייאוף הטבלה כבר סופית)
-  const lastRound = Math.max(0, ...games.filter((g) => g.status === 'result' && (g.phase || 'RS') === 'RS').map((g) => g.round || 0));
+  // הטבלה לפי המחזור הנוכחי בכל הליגה (כולל משחקים של קבוצות אחרות שכבר שוחקו), לא לפי המחזור של מכבי
   let standings = state().standings;
-  if (lastRound) {
-    try {
-      standings = await el.fetchStandings(season, lastRound);
-    } catch (e) {
-      console.warn('[data] standings failed', e.message);
+  let standingsRound = state().standingsRound || 0;
+  try {
+    const cur = await el.fetchCurrentStandings(season);
+    if (cur) ({ teams: standings, round: standingsRound } = cur);
+  } catch (e) {
+    console.warn('[data] standings failed', e.message);
+  }
+  save('state', { season, games, roster, coach, standings, standingsRound, updatedAt: new Date().toISOString() });
+}
+
+// עדכון קל של הטבלאות בלבד (יורוליג + ליגת העל), כדי שמשחקים של קבוצות אחרות ייכנסו מהר.
+// רץ כל שעתיים; העדכון המלא (לוח משחקים, סטטיסטיקה וכו') נשאר פעם ב-12 שעות ואחרי משחקי מכבי.
+export async function refreshStandings() {
+  const changes = [];
+  const s = state();
+  if (s.season) {
+    const cur = await el.fetchCurrentStandings(s.season).catch(() => null);
+    if (cur) {
+      const sig = (t) => t.map((x) => `${x.code}:${x.won}-${x.lost}`).join(',');
+      if (cur.round !== s.standingsRound || sig(cur.teams) !== sig(s.standings || [])) changes.push(`יורוליג (מחזור ${cur.round})`);
+      save('state', { ...state(), standings: cur.teams, standingsRound: cur.round });
     }
   }
-  save('state', { season, games, roster, coach, standings, standingsRound: lastRound, updatedAt: new Date().toISOString() });
+  const ilS = ilState();
+  if (ilS.year) {
+    const table = await il.fetchTable(ilS.year).catch(() => null);
+    if (table?.length) {
+      const sig = (t) => t.map((x) => `${x.teamId}:${x.won}-${x.lost}`).join(',');
+      if (sig(table) !== sig(ilS.table || [])) changes.push('ליגת העל');
+      save('il', { ...ilState(), table });
+    }
+  }
+  if (changes.length) logEvent('standings', `הטבלה עודכנה: ${changes.join(', ')}`);
+  return changes;
 }
 
 export async function refreshIsrael() {

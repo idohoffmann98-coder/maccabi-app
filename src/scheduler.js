@@ -7,7 +7,7 @@
 import { config } from './config.js';
 import { load, save } from './store.js';
 import * as el from './euroleague.js';
-import { buildPreview, findGame, fullRefresh, ilState, nextGame, previews, state, refreshClub, refreshIsrael, updateLineup } from './data.js';
+import { buildPreview, findGame, fullRefresh, ilState, nextGame, previews, state, refreshClub, refreshIsrael, refreshStandings, updateLineup } from './data.js';
 import { sendPush } from './push.js';
 import { fetchLive, findLiveId } from './live-il.js';
 import { logEvent, logOnChange } from './events.js';
@@ -27,6 +27,7 @@ let liveQuarter = 0;
 let lastLineup = 0;
 let lastLiveLookup = 0;
 let lastFinishCheck = 0;
+let lastStandings = Date.now();
 const liveIds = () => load('liveIds', {});
 const startersFound = new Set();
 let busy = false;
@@ -61,6 +62,12 @@ async function tick() {
     if (now - lastFull > 12 * 60 * MIN) {
       await fullRefresh('שגרתי');
       lastFull = now;
+    }
+
+    // עדכון קל של הטבלאות כל שעתיים (משחקים של קבוצות אחרות)
+    if (now - lastFull > 2 * 60 * MIN && now - lastStandings > 2 * 60 * MIN) {
+      lastStandings = now;
+      await refreshStandings().catch((e) => console.warn('[scheduler] standings', e.message));
     }
 
     const g = nextGame();
