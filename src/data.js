@@ -11,6 +11,7 @@ import { clubGames, refreshClubGames } from './clubsite.js';
 import { warmImages } from './images.js';
 import { refreshPlayoffs } from './playoffs.js';
 import { logEvent, logOnChange } from './events.js';
+import { fetchGameBox, findLiveId } from './live-il.js';
 import { hasHebrew, playerHe, registerHebrew, teamHe } from './hebrew.js';
 import { absences, hotPlayers, topPerformer } from './stats.js';
 
@@ -121,6 +122,32 @@ export async function refreshIsrael() {
   save('il', { year, teamId, ...team, table, updatedAt: new Date().toISOString() });
 }
 
+// סטטיסטיקה של משחקי ליגת העל (ומפעלי המנהלת) שהסתיימו, ממערכת הסטטיסטיקה של הליגה. נשמרת פעם אחת לכל משחק.
+export const ilBoxscores = () => load('ilBoxscores', {});
+async function refreshIlBoxscores() {
+  const all = ilBoxscores();
+  const ids = load('liveIds', {});
+  let added = 0;
+  for (const g of ilState().games || []) {
+    if (g.status !== 'result' || all[g.id] || !g.url || added >= 40) continue;
+    try {
+      const liveId = ids[g.id] || (await findLiveId(g.url));
+      if (!liveId) continue;
+      const b = await fetchGameBox(liveId);
+      if (!b?.finished || !b.home.players.length) continue;
+      // הגנה: הבית/חוץ במערכת הסטטיסטיקה חייבים להתאים לתוצאה באתר המנהלת
+      const same = b.homeScore === g.home.score && b.awayScore === g.away.score;
+      const swapped = b.homeScore === g.away.score && b.awayScore === g.home.score;
+      if (!same && !swapped) continue;
+      all[g.id] = { liveId, home: same ? b.home : b.away, away: same ? b.away : b.home, fetchedAt: new Date().toISOString() };
+      added++;
+    } catch (e) {
+      console.warn('[data] il boxscore failed', g.id, e.message);
+    }
+  }
+  if (added) save('ilBoxscores', all);
+}
+
 // רשימת שחקנים אחידה: קוד יורוליג + כל השמות בעברית (מהמילון שלנו ומאתר המנהלת, מותאם לפי מספר חולצה)
 export function unifiedRoster() {
   const s = state();
@@ -208,7 +235,7 @@ export async function fullRefresh(reason = 'manual') {
   const prevSeason = state().updatedAt ? state().season : null;
   setActiveSeasonYear(year);
   console.log(`[data] עדכון מלא (${reason}) – עונת ${year}-${String(year + 1).slice(2)}`);
-  const results = await Promise.allSettled([refreshEuroleague(), refreshIsrael(), refreshClub(), refreshPlayoffs()]);
+  const results = await Promise.allSettled([refreshEuroleague(), refreshIsrael().then(refreshIlBoxscores), refreshClub(), refreshPlayoffs()]);
   const failed = results.map((r, i) => (r.status === 'rejected' ? `${['יורוליג', 'ליגת העל', 'אתר מכבי', 'פלייאוף'][i]}: ${r.reason?.message}` : null)).filter(Boolean);
   failed.forEach((f) => console.warn('[data] נכשל –', f));
   logEvent('refresh', `עדכון מלא (${reason}) – ${Math.round((Date.now() - t0) / 1000)} שנ'${failed.length ? ` · נכשל: ${failed.join(' | ')}` : ''}`);

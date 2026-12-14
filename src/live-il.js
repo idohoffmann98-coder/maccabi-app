@@ -42,3 +42,49 @@ export async function fetchLive(liveId) {
     away: players(b.awayTeam),
   };
 }
+
+// בוקס סקור מלא של משחק ליגת העל (אחרי הסיום): הסטטיסטיקה לפי שחקן + השמות בעברית מרשימת הסגל של המשחק
+export async function fetchGameBox(liveId) {
+  const id = encodeURIComponent(liveId);
+  const [score, info] = await Promise.all([
+    get(`${SEGEV}/get_team_score.php?game_id=${id}`).then(JSON.parse),
+    get(`${SEGEV}/get_team_action.php?game_id=${id}`).then(JSON.parse),
+  ]);
+  const b = score?.result?.boxscore;
+  const gi = info?.result?.gameInfo;
+  if (!score?.result?.success || !b?.gameInfo || !gi) return null;
+  const n = (v) => Number(v) || 0;
+  const side = (stats, roster) => {
+    const names = new Map((roster?.players || []).map((p) => [String(p.id), `${p.firstNameLocal || ''} ${p.lastNameLocal || ''}`.trim()]));
+    return {
+      name: roster?.nameLocal || '',
+      players: (stats?.players || []).map((p) => {
+        const [m, s] = String(p.minutes || '0:00').split(':').map(Number);
+        const sec = (m || 0) * 60 + (s || 0);
+        return {
+          name: names.get(String(p.playerId)) || `#${p.jerseyNumber}`,
+          dorsal: String(p.jerseyNumber ?? ''),
+          sec,
+          min: Math.round(sec / 60),
+          pts: n(p.points),
+          reb: n(p.reb_d) + n(p.reb_o),
+          ast: n(p.ast),
+          stl: n(p.stl),
+          blk: n(p.blk),
+          tov: n(p.to),
+          pir: n(p.rate),
+          fgm3: n(p.fg_3m),
+          fga3: n(p.fg_3m) + n(p.fg_3mis),
+          starter: !!p.starter,
+        };
+      }),
+    };
+  };
+  return {
+    finished: !!b.gameInfo.gameFinished,
+    homeScore: n(b.gameInfo.homeScore),
+    awayScore: n(b.gameInfo.awayScore),
+    home: side(b.homeTeam, gi.homeTeam),
+    away: side(b.awayTeam, gi.awayTeam),
+  };
+}

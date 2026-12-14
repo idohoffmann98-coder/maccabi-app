@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { config } from './config.js';
 import {
-  activeInjuries, allGames, restoreSeason, boxByCode, buildPreview, clearInjury, findGame, fullRefresh, ilState, injuries,
+  activeInjuries, allGames, restoreSeason, boxByCode, ilBoxscores, buildPreview, clearInjury, findGame, fullRefresh, ilState, injuries,
   lastGame, nextGame, previews, setInjury, state, unifiedRoster,
 } from './data.js';
 import { dynamicFacts, STATIC_FACTS } from './facts.js';
@@ -111,6 +111,26 @@ app.get('/api/games/:id', async (req, res) => {
       box = { home: fmtSide(b.home), away: fmtSide(b.away) };
       top = topPerformer(b, TEAM);
     }
+  }
+  // ליגת העל ומפעלי המנהלת: סטטיסטיקה ממערכת הסטטיסטיקה של הליגה (שמות בעברית, תמונות לשחקני מכבי לפי מספר חולצה)
+  const ib = g.status === 'result' && ilBoxscores()[g.id];
+  if (ib) {
+    const lp = leaguePlayers();
+    const fmtSide = (side, team) => {
+      const ours = team.code === TEAM;
+      return {
+        nameHe: team.nameHe || team.name || side.name,
+        ours,
+        players: side.players.filter((p) => p.sec > 0).map((p) => {
+          const m = ours ? lp.find((x) => Number(x.dorsal) === Number(p.dorsal)) : null;
+          return { ...p, nameHe: p.name, headshot: m?.headshot || null };
+        }).sort((a, b) => b.starter - a.starter || b.sec - a.sec),
+      };
+    };
+    box = { home: fmtSide(ib.home, g.home), away: fmtSide(ib.away, g.away) };
+    const all = [box.home, box.away].flatMap((s) => s.players.map((p) => ({ ...p, teamName: s.nameHe })));
+    const best = all.sort((a, b) => b.pir - a.pir || b.pts - a.pts)[0];
+    if (best) top = { overall: { name: best.nameHe, teamName: best.teamName, headshot: best.headshot, pts: best.pts, reb: best.reb, ast: best.ast, pir: best.pir } };
   }
   let preview = previews()[g.id] || null;
   if (!preview && g.status !== 'result') {
