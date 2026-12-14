@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="מנוחה">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>בדיקת קיצור</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 16px; box-sizing: border-box; background: #0b1a3a; color: #fff; font-family: system-ui, -apple-system, sans-serif; }
+    a.btn { display: block; width: 100%; max-width: 360px; padding: 32px 16px; text-align: center; font-size: 28px; font-weight: 700; color: #0b1a3a; background: #ffd200; border-radius: 20px; text-decoration: none; }
+    #loaded { font-size: 18px; opacity: .85; }
+  </style>
+</head>
+<body>
+  <a class="btn" href="shortcuts://x-callback-url/run-shortcut?name=%D7%9E%D7%A0%D7%95%D7%97%D7%94&amp;x-success=https%3A%2F%2Fmaccabi-app.onrender.com%2Ftimer-test.html">▶ הפעל "מנוחה"</a>
+  <div id="loaded">הדף נטען: –</div>
+  <script src="/timer-test.js"></script>
+</body>
+</html>
