@@ -66,3 +66,9 @@ export async function sendPush(kind, payload) {
   logEvent('push', `${kind}: נשלח ל-${sent} מכשירים${dead.length ? `, ${dead.length} הרשמות לא בתוקף הוסרו` : ''}`, { kind, sent, title: payload.title });
   return sent;
 }
+
+// שליחה למכשיר בודד (לדף הבדיקה של טיימר המנוחה – לא נשמר ברשימת המנויים של מכבי)
+export async function sendOne(sub, payload) {
+  ensureKeys();
+  return webpush.sendNotification(sub, JSON.stringify(payload), { TTL: 120, urgency: 'high' });
+}

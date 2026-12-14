@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="טיימר">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/rest-test.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <title>בדיקת טיימר מנוחה</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px; box-sizing: border-box; background: #0b1a3a; color: #fff; font-family: system-ui, -apple-system, sans-serif; text-align: center; }
+    button { width: 100%; max-width: 360px; padding: 24px 16px; font-size: 24px; font-weight: 700; border: 0; border-radius: 20px; color: #0b1a3a; background: #ffd200; }
+    button.sec { background: #fff; font-size: 18px; padding: 16px; }
+    button:disabled { opacity: .5; }
+    #count { font-size: 72px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .line { font-size: 17px; opacity: .9; min-height: 1.3em; }
+  </style>
+</head>
+<body>
+  <button class="sec" id="enable">🔔 אפשר התראות</button>
+  <div class="line" id="status"></div>
+  <div id="count">1:30</div>
+  <button id="start" disabled>התחל מנוחה 90 שניות</button>
+  <div class="line" id="started"></div>
+  <div class="line" id="ended"></div>
+  <script src="/rest-test.js"></script>
+</body>
+</html>
