@@ -7,7 +7,7 @@ import {
 } from './data.js';
 import { dynamicFacts, STATIC_FACTS } from './facts.js';
 import { playerHe, POSITION_HE, teamHe } from './hebrew.js';
-import { addSubscription, getPrefs, publicKey, removeSubscription, sendOne, sendPush } from './push.js';
+import { addSubscription, getPrefs, publicKey, removeSubscription, sendPush } from './push.js';
 import { startScheduler } from './scheduler.js';
 import { dbConnected, initStore } from './store.js';
 import { playoffsState } from './playoffs.js';
@@ -235,32 +235,6 @@ app.get('/api/standings', (req, res) => {
 
 // ---- פוש ----
 app.get('/api/push/key', (req, res) => res.json({ publicKey: publicKey() }));
-
-// דף בדיקה זמני (/rest-test.html): טיימר מנוחה של 90 שניות עם התראת פוש מהשרת.
-// ההרשמה לא נשמרת – היא נשלחת עם כל בקשה, והטיימר רץ בזיכרון. נפרד לגמרי מהתראות המשחקים.
-const REST_MS = 90 * 1000;
-const restLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 15 });
-const ilTime = (d) => d.toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour12: false });
-let restTimers = 0;
-app.post('/api/rest-test/start', restLimit, (req, res) => {
-  const raw = req.body?.subscription;
-  if (!validSubscription(raw)) return res.status(400).json({ error: 'הרשמה לא תקינה' });
-  if (restTimers >= 50) return res.status(503).json({ error: 'יותר מדי טיימרים פעילים' });
-  const sub = { endpoint: raw.endpoint, keys: { p256dh: raw.keys.p256dh, auth: raw.keys.auth } };
-  const started = new Date();
-  restTimers++;
-  setTimeout(async () => {
-    restTimers--;
-    const sent = new Date();
-    try {
-      await sendOne(sub, { title: '⏱️ המנוחה נגמרה', body: `נשלח ב-${ilTime(sent)} · התחלה ב-${ilTime(started)}`, url: '/rest-test.html', tag: 'rest-test' });
-      console.log(`[rest-test] נשלח אחרי ${((sent - started) / 1000).toFixed(1)} שנ'`);
-    } catch (e) {
-      console.warn('[rest-test] שליחה נכשלה', e.statusCode || e.message);
-    }
-  }, REST_MS);
-  res.json({ startedAt: started.toISOString(), sendAt: new Date(started.getTime() + REST_MS).toISOString() });
-});
 const pushLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 app.post('/api/push/subscribe', pushLimit, (req, res) => {
   const sub = req.body?.subscription;
