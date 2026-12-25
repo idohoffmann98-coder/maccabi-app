@@ -92,3 +92,27 @@ function extractInjury(s) {
   if (/לא חזר(?:ו)? לכשירות|לא כשיר/.test(s)) return 'לא בכשירות מלאה';
   return 'פצוע (פרטים בעדכון המועדון)';
 }
+
+// שחקנים שעזבו: כתבה באתר מכבי שהכותרת שלה מודיעה על שחרור/פרידה ומזכירה את השחקן בשמו.
+// ה-API של היורוליג מעדכן את הסגל לפעמים רק אחרי כמה ימים, אז זה המקור המהיר יותר.
+const DEPART_RE = /(שוחרר|משוחרר|נפרדת|נפרדים|נפרד מ|עוזב|עזב את|סיים את דרכו)/;
+const NOT_DEPART_RE = /(בית החולים|מבית|מאשפוז|מהאשפוז)/;
+export async function fetchDepartures(roster, daysBack = 120) {
+  const after = new Date(Date.now() - daysBack * 864e5).toISOString().slice(0, 19);
+  const posts = new Map();
+  for (const kw of ['שוחרר', 'נפרדת', 'נפרד', 'עוזב']) {
+    try {
+      for (const p of await search(kw, after)) posts.set(p.id, p);
+    } catch (e) {
+      console.warn('[departures] search failed', kw, e.message);
+    }
+  }
+  const out = [];
+  for (const p of posts.values()) {
+    const title = plain(p.title.rendered).replace(/[’`]/g, "'");
+    if (!DEPART_RE.test(title) || NOT_DEPART_RE.test(title)) continue;
+    const pl = roster.find((r) => [...new Set(r.names.flatMap(nameVariants))].some((v) => title.includes(v)));
+    if (pl && !out.some((d) => d.playerCode === pl.code)) out.push({ playerCode: pl.code, names: pl.names, date: p.date, title, link: p.link });
+  }
+  return out;
+}

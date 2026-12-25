@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { config } from './config.js';
 import {
-  activeInjuries, allGames, restoreSeason, boxByCode, ilBoxscores, buildPreview, clearInjury, findGame, fullRefresh, ilState, injuries,
+  activeInjuries, allGames, departures, restoreSeason, boxByCode, ilBoxscores, buildPreview, clearInjury, findGame, fullRefresh, ilState, injuries,
   lastGame, nextGame, previews, setInjury, state, unifiedRoster,
 } from './data.js';
 import { dynamicFacts, STATIC_FACTS } from './facts.js';
@@ -182,7 +182,8 @@ function leaguePlayers() {
   const ilS = ilState();
   const photo = new Map((ilS.roster || []).map((r) => [r.playerId, r.photo]));
   const elRoster = state().roster;
-  return (ilS.players || []).map((p) => {
+  const gone = new Set(departures().flatMap((d) => d.names));
+  return (ilS.players || []).filter((p) => !gone.has(p.name)).map((p) => {
     const elp = elRoster.find((r) => Number(r.dorsal) === Number(p.dorsal));
     return { ...p, headshot: photo.get(p.playerId) || null, code: elp?.code || `il${p.playerId}` };
   });

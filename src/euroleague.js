@@ -86,6 +86,7 @@ export async function fetchRoster(season, team) {
       birthDate: p.person.birthDate,
       height: p.person.height || null,
       headshot: p.images?.headshot || null,
+      startDate: p.startDate || null,
     }));
   const coach = list.find((p) => p.type === 'E')?.person?.name || '';
   return { players, coach };

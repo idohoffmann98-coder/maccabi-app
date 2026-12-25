@@ -6,7 +6,7 @@ import { autoSeasonYear, config, seasonCode, setActiveSeasonYear } from './confi
 import { load, save } from './store.js';
 import * as el from './euroleague.js';
 import * as il from './israel.js';
-import { fetchInjuryNews } from './injuries.js';
+import { fetchDepartures, fetchInjuryNews } from './injuries.js';
 import { clubGames, refreshClubGames } from './clubsite.js';
 import { warmImages } from './images.js';
 import { refreshPlayoffs } from './playoffs.js';
@@ -60,7 +60,8 @@ export async function refreshEuroleague() {
   const season = seasonCode();
   const games = (await el.fetchTeamGames(season, TEAM)).sort((a, b) => a.date.localeCompare(b.date));
   if (!games.length && state().season === season && state().games.length) throw new Error('ה-API של היורוליג החזיר לוח משחקים ריק – שומרים את הנתונים הקודמים');
-  const { players: roster, coach } = await el.fetchRoster(season, TEAM);
+  const { players: fetchedRoster, coach } = await el.fetchRoster(season, TEAM);
+  const roster = withoutDeparted(fetchedRoster);
   await ensureBoxscores(season, games);
   // הטבלה לפי המחזור הנוכחי בכל הליגה (כולל משחקים של קבוצות אחרות שכבר שוחקו), לא לפי המחזור של מכבי
   let standings = state().standings;
@@ -160,12 +161,32 @@ export function unifiedRoster() {
   });
 }
 
+// שחקנים ששוחררו (מכתבות באתר מכבי). נשמרים לכל העונה, כדי שלא יחזרו לסגל כשה-API של היורוליג עוד לא עודכן.
+// אם השחקן חתם מחדש אחרי הכתבה (תאריך תחילת חוזה מאוחר יותר) – הוא חוזר.
+export const departures = () => load('departures', []);
+export function withoutDeparted(players) {
+  const dep = departures();
+  return players.filter((p) => !dep.some((d) => d.playerCode === p.code && (!p.startDate || d.date.slice(0, 10) >= String(p.startDate).slice(0, 10))));
+}
+
 export async function refreshInjuries() {
   try {
     const news = await fetchInjuryNews(unifiedRoster());
     save('injuryNews', news);
   } catch (e) {
     console.warn('[data] injury news failed', e.message);
+  }
+  try {
+    const found = await fetchDepartures(unifiedRoster());
+    const all = departures();
+    const added = found.filter((d) => !all.some((x) => x.playerCode === d.playerCode));
+    if (added.length) {
+      save('departures', [...all, ...added]);
+      for (const d of added) logEvent('roster', `${d.names[0]} הוצא מהסגל: "${d.title}"`);
+      save('state', { ...state(), roster: withoutDeparted(state().roster) });
+    }
+  } catch (e) {
+    console.warn('[data] departures failed', e.message);
   }
 }
 
@@ -243,6 +264,7 @@ export async function fullRefresh(reason = 'manual') {
     console.log(`[data] מעבר עונה: ${prevSeason} → ${seasonCode(year)}`);
     save('previews', {});
     save('notified', {});
+    save('departures', []);
   }
   syncHebrewNames();
   await refreshInjuries();
@@ -427,7 +449,7 @@ export async function buildPreview(game) {
   await refreshInjuries();
   let roster = s.roster;
   try {
-    roster = (await el.fetchRoster(season, TEAM)).players;
+    roster = withoutDeparted((await el.fetchRoster(season, TEAM)).players);
   } catch {}
   const box = boxByCode(season);
   const inj = activeInjuries();
