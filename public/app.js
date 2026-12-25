@@ -248,6 +248,7 @@ async function players() {
       <div class="chips">${[['euroleague', 'יורוליג'], ['league', 'ליגת העל'], ['combined', 'משולב']].map(([k, l]) => `<button class="chip ${playersComp === k ? 'active' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
       ${playersComp === 'combined' ? '<div class="small muted" style="margin:-4px 2px 10px">ממוצע משוקלל של משחקי היורוליג וליגת העל (לפי מספר המשחקים בכל מפעל)</div>' : ''}
       <div class="chips">${['pts', 'reb', 'ast', 'pir'].map((k) => `<button class="chip ${playersSort === k ? 'active' : ''}" data-s="${k}">${STAT_HE[k]}</button>`).join('')}</div>
+      ${d.pending?.length ? `<div class="card"><h3>🆕 הצטרפו לאחרונה</h3>${d.pending.map((n) => `<div class="player-row"><div class="avatar num">?</div><div class="info"><div class="name">${esc(n.name)}</div><div class="sub">הודעת המועדון ${fmtDate(n.date, { day: 'numeric', month: 'numeric' })} · עוד לא ברשימה הרשמית · <a href="${esc(n.link)}" target="_blank" rel="noopener">לכתבה ↗</a></div></div></div>`).join('')}</div>` : ''}
       <div class="card">${rows.map(row).join('') || '<div class="empty">אין נתונים עדיין</div>'}</div>
       ${playersComp === 'league' && d.leagueTeamAvg ? `<h2>מכבי בליגת העל</h2><div class="stats-grid">
         <div class="stat"><b>${d.leagueTeamAvg.pts}</b><span>נק' למשחק</span></div><div class="stat"><b>${d.leagueTeamAvg.reb}</b><span>ריבאונדים</span></div>

@@ -6,7 +6,7 @@ import { autoSeasonYear, config, seasonCode, setActiveSeasonYear } from './confi
 import { load, save } from './store.js';
 import * as el from './euroleague.js';
 import * as il from './israel.js';
-import { fetchDepartures, fetchInjuryNews } from './injuries.js';
+import { fetchDepartures, fetchInjuryNews, fetchSignings } from './injuries.js';
 import { clubGames, refreshClubGames } from './clubsite.js';
 import { warmImages } from './images.js';
 import { refreshPlayoffs } from './playoffs.js';
@@ -169,12 +169,30 @@ export function withoutDeparted(players) {
   return players.filter((p) => !dep.some((d) => d.playerCode === p.code && (!p.startDate || d.date.slice(0, 10) >= String(p.startDate).slice(0, 10))));
 }
 
+// החתמות שהמועדון הודיע עליהן ועוד לא מופיעות בסגל הרשמי (היורוליג מוסיפים שחקן רק כשהוא נרשם, לפעמים אחרי כמה ימים).
+// החתמה יורדת מהרשימה כשהשחקן מופיע בסגל: לפי שם המשפחה, או שחקן שהחוזה שלו התחיל מיום ההודעה ואילך.
+export function pendingSignings() {
+  const roster = unifiedRoster();
+  const elRoster = state().roster;
+  return load('signings', []).filter((sg) => {
+    const last = sg.name.split(' ').at(-1);
+    if (roster.some((r) => r.names.some((n) => n.includes(last)))) return false;
+    if (elRoster.some((p) => p.startDate && String(p.startDate).slice(0, 10) >= sg.date.slice(0, 10))) return false;
+    return true;
+  });
+}
+
 export async function refreshInjuries() {
   try {
     const news = await fetchInjuryNews(unifiedRoster());
     save('injuryNews', news);
   } catch (e) {
     console.warn('[data] injury news failed', e.message);
+  }
+  try {
+    save('signings', await fetchSignings());
+  } catch (e) {
+    console.warn('[data] signings failed', e.message);
   }
   try {
     const found = await fetchDepartures(unifiedRoster());
@@ -265,6 +283,7 @@ export async function fullRefresh(reason = 'manual') {
     save('previews', {});
     save('notified', {});
     save('departures', []);
+    save('signings', []);
   }
   syncHebrewNames();
   await refreshInjuries();

@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { config } from './config.js';
 import {
-  activeInjuries, allGames, departures, restoreSeason, boxByCode, ilBoxscores, buildPreview, clearInjury, findGame, fullRefresh, ilState, injuries,
+  activeInjuries, allGames, departures, pendingSignings, restoreSeason, boxByCode, ilBoxscores, buildPreview, clearInjury, findGame, fullRefresh, ilState, injuries,
   lastGame, nextGame, previews, setInjury, state, unifiedRoster,
 } from './data.js';
 import { dynamicFacts, STATIC_FACTS } from './facts.js';
@@ -203,6 +203,7 @@ app.get('/api/players', (req, res) => {
     euroleague: players,
     league: ilS.players || [],
     combined: combinedPlayers(players, ilS.players || []),
+    pending: pendingSignings().filter((x) => /^https:\/\/(www\.)?maccabi\.co\.il\//.test(x.link)).map(({ name, date, link }) => ({ name, date, link })),
     leagueTeamAvg: ilS.teamAvg || null,
   });
 });

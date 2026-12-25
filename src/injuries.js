@@ -116,3 +116,28 @@ export async function fetchDepartures(roster, daysBack = 120) {
   }
   return out;
 }
+
+// שחקנים חדשים: כתבה באתר מכבי שהכותרת שלה מודיעה על החתמה ("מכבי החתימה את ...", "... חתם במכבי").
+const SIGN_RES = [
+  /(?:החתימה|מחתימה|צירפה|מצרפת)\s+את\s+([^\s,:–\-"]+(?:\s+[^\s,:–\-"]+))/,
+  /^([^\s,:–\-"]+(?:\s+[^\s,:–\-"]+))\s+(?:חתם|הצטרף|מצטרף)(?:\s|$)/,
+];
+export async function fetchSignings(daysBack = 30) {
+  const after = new Date(Date.now() - daysBack * 864e5).toISOString().slice(0, 19);
+  const posts = new Map();
+  for (const kw of ['החתימה', 'חתם', 'מצטרף', 'הצטרף']) {
+    try {
+      for (const p of await search(kw, after)) posts.set(p.id, p);
+    } catch (e) {
+      console.warn('[signings] search failed', kw, e.message);
+    }
+  }
+  const out = [];
+  for (const p of posts.values()) {
+    const title = plain(p.title.rendered).replace(/[’`]/g, "'");
+    const name = SIGN_RES.map((re) => title.match(re)?.[1]).find(Boolean)?.trim();
+    if (!name || /^מכבי/.test(name) || out.some((x) => x.name === name)) continue;
+    out.push({ name, date: p.date, title, link: p.link });
+  }
+  return out;
+}
